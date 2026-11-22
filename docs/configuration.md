@@ -294,8 +294,8 @@ This index is generated from `website/config-reference/*.yaml` — edit the seed
 | `compress.requireRecommendation` | boolean | off (unset) | — | Forbid OUT-OF-BOUNDS model-initiated compression (#5683): every submitted range must stay within what bili currently recommends folding — the same live compressible set the nudge text and acp_status show (this request's prepare-time offer when present, else a live recompute). Judgment is by COVERAGE: subdividing a recommended span passes, and messages already folded into active blocks (refolds updating an existing summary) are exempt. A range carrying any other live message is refused whole with an error receipt naming the offending span(s). Off unless explicitly enabled. |
 | `compress.postComPressTail` | boolean | off (unset) | — | Recommend 'fold more' inside the SUCCESS compress receipt (#7318): the remaining-offer range list and the 'Uncovered history remains' audit note are printed only when enabled; off by default the receipt carries neither (the context-minimum stop signal is unaffected). When enabled, the uncovered-history note fires at most once per nudge-injection cycle and a fresh injection re-opens it (#6522/#6526). Off because per-receipt re-recommendation drove models into endless fold loops against explicit stop requests. |
 | `compress.streamSummary` | boolean | false (unset) | — | Force preflight summarization to run as a streaming (SSE) call from the first attempt. The error-driven self-learn handles stream-mandating upstreams on its own (any 400 on a non-streaming summary triggers a one-shot SSE probe, #2494) but NEVER arms on gateway timeouts (e.g. Cloudflare HTTP 524): set this where such a gateway sits between bili and the origin, or simply to skip the one probe round-trip. |
-| `compress.preserveRecentMessages` | number | 3 | — | The most recent messages stay soft-protected from folds. |
-| `compress.preserveRecentTokens` | number | kernel ≈5000 | — | The most recent tokens stay soft-protected from folds. |
+| `compress.preserveRecentMessages` | number | 16 | — | The most recent messages stay soft-protected from folds. |
+| `compress.preserveRecentTokens` | number | 32,768 | — | The most recent tokens stay soft-protected from folds. |
 | `compress.minCompressRangeChars` | number (deprecated alias: minCompressRange) | kernel ≈5000 | — | Smallest foldable range, in characters; shorter ranges never fold. |
 | `compress.maxSummaryLength` | number | kernel 20000 | — | Hard character cap on ONE generated summary; longer replies are rejected whole (no truncation, no retry). External summarizers are told this exact cap up front (#3635). 0 = unbounded. |
 | `compress.minSummaryLength` | number | kernel 50 | — | Character floor for generated summaries: a single range must meet it alone; a multi-range batch passes when its combined summaries reach it (#5894). 0 = disabled. External summarizers remain held to the per-summary floor (#3635). |
@@ -1513,16 +1513,16 @@ For each request, the proxy resolves the settings by longest-URL-prefix match (t
 #### `preserveRecentMessages`
 
 - **Type:** `number`
-- **Default:** *(kernel default, `3`; tuned from `5` in #3058)*
+- **Default:** `16`
 - **Status:** ACTIVE
 - **Description:** Number of most-recent messages that are never offered for compression. Protects the active working set so the model retains the latest turns verbatim. Maps to the kernel field `preserveRecentMessages`.
 
 #### `preserveRecentTokens`
 
 - **Type:** `number`
-- **Default:** *(kernel default, typically `5000`)*
+- **Default:** `32768`
 - **Status:** ACTIVE
-- **Description:** Token budget reserved for recent-message protection. Maps to the kernel field `preserveRecentTokens`.
+- **Description:** The protected suffix extends through the first whole message that reaches the token target. It also includes at least the configured number of eligible recent messages.
 
 #### `minCompressRangeChars`
 

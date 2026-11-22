@@ -1806,6 +1806,8 @@ export function loadOptions(env: NodeJS.ProcessEnv = process.env): ProxyOptions 
         // to the MCP-prefixed forms of bili's own tools.
         kernelConfig: { ...defaultConfig(modelContextLimit), isToolProtected: isMcpBiliHardProtected, isCompressTool: isMcpBiliCompress },
         compress: {
+            preserveRecentMessages: 16,
+            preserveRecentTokens: 32_768,
             ...(fileConfig.compress ?? {}),
             injectTool: (env.ACP_COMPRESS_TOOL ?? (fileConfig.compress?.injectTool === false ? "0" : "1")) !== "0",
             injectNudge: (env.ACP_COMPRESS_NUDGE ?? (fileConfig.compress?.injectNudge === false ? "0" : "1")) !== "0",

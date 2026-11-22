@@ -6,7 +6,9 @@ import test from "node:test";
 
 process.env.NODE_ENV = "test";
 
-import { loadConfigFile } from "../src/config.ts";
+import { createCore, createInitialState, assignRefs, type CoreMessage } from "acp-kernel";
+import { applyCompressSettings } from "../src/compress-settings.ts";
+import { loadOptions, loadConfigFile } from "../src/config.ts";
 import { setLogCapture } from "../src/logger.ts";
 
 // #2078: loadConfigFile() feeds the file tier of every knob (#2030) — ~5-10
@@ -110,4 +112,56 @@ test("#2078: switching BILI_CONFIG_FILE re-resolves", () => {
     assert.equal(loadConfigFile().update?.checkIntervalMs, 2);
     process.env.BILI_CONFIG_FILE = a;
     assert.equal(loadConfigFile().update?.checkIntervalMs, 1);
+});
+
+test("fork defaults protect the longer whole-message suffix from a real fold", () => {
+    const file = pointAt("retention.json");
+    fs.writeFileSync(file, "{}");
+    const opts = loadOptions();
+    const cfg = applyCompressSettings(opts.kernelConfig, 120_000, opts.compress ?? {});
+    assert.equal(opts.compress?.promptPack ?? "default", "default");
+    assert.equal(cfg.preserveRecentTools, undefined);
+    assert.equal(cfg.preserveRecentMessages, 16);
+    assert.equal(cfg.preserveRecentTokens, 32_768);
+
+    // At 2,000 tokens per message the cutoff lands inside the 17th message.
+    // At 3,000 tokens per message the independent 16-message floor wins.
+    const kept = (perMessage: number, index: number) => {
+        const messages: CoreMessage[] = Array.from({length: 20}, (_, i) => ({
+            id: String(i), role: "assistant", contentType: "text", text: "x".repeat(perMessage * 4),
+        }));
+        const state = createInitialState();
+        state.messageRefs = assignRefs(messages, {existing: state.messageRefs, nextIndex: 1}).map;
+        const ref = state.messageRefs.byRaw[messages[index]!.id]!;
+        const result = createCore().applyCompression({
+            messages, state, config: cfg,
+            ranges: [{startRef: ref, endRef: ref, topic: "history", summary: "The agent inspected the earlier source and recorded its results."}],
+        }).result;
+        assert.deepEqual(result.errors, []);
+        return result.blocksCreated === 0;
+    };
+    assert.equal(kept(2000, 2), false);
+    assert.equal(kept(2000, 3), true);
+    assert.equal(kept(2048, 3), false);
+    assert.equal(kept(2048, 4), true);
+    assert.equal(kept(3000, 3), false);
+    assert.equal(kept(3000, 4), true);
+    for (const toolName of ["read", "bash"]) {
+        const messages: CoreMessage[] = [
+            {id: "call", role: "assistant", contentType: "tool-call", toolName, toolCallId: "t1", text: "Inspect source"},
+            {id: "out", role: "tool", contentType: "tool-result", toolName, toolCallId: "t1", text: "output ".repeat(1500)},
+        ];
+        const state = createInitialState();
+        state.messageRefs = assignRefs(messages, {existing: state.messageRefs, nextIndex: 1}).map;
+        const {result} = createCore().applyCompression({
+            messages, state, config: cfg,
+            ranges: [{startRef: state.messageRefs.byRaw.call!, endRef: state.messageRefs.byRaw.out!, topic: "inspection", summary: "The agent inspected the source and recorded the relevant facts."}],
+        });
+        assert.equal(result.blocksCreated, 1, toolName);
+    }
+    fs.writeFileSync(file, JSON.stringify({compress: {preserveRecentMessages: 2, preserveRecentTokens: 0}}));
+    const overrides = loadOptions();
+    const resolved = applyCompressSettings(overrides.kernelConfig, 120_000, overrides.compress ?? {});
+    assert.equal(resolved.preserveRecentMessages, 2);
+    assert.equal(resolved.preserveRecentTokens, 0);
 });

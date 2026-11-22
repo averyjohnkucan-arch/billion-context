@@ -1,5 +1,12 @@
 # billion-context
 
+## 32K 最近上下文分支
+
+本分支基于 [Billion Context](https://github.com/ranxianglei/billion-context) 和 [acp-kernel](https://github.com/ranxianglei/acp-kernel)。常规压缩时保护最近 16 条符合条件的消息，并向前保留完整消息，直到达到至少 32,768 个估算 token。标准提示词允许模型立即压缩新的 `read` 和 `bash` 输出。
+
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.1/billion-context-0.1.216-retention.1.tgz)
+
+
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a></p>
 
 <p align="center"><strong>上下文压缩插件</strong> — <em>billion-context is all you need。</em></p>

@@ -1,5 +1,12 @@
 # billion-context
 
+## 32K retention fork
+
+This fork of [Billion Context](https://github.com/ranxianglei/billion-context) uses [acp-kernel](https://github.com/ranxianglei/acp-kernel). Under normal compression it protects the newest 16 eligible messages and walks back through whole messages until they cover at least 32,768 estimated tokens. A message crossing the boundary stays whole. The standard prompt lets the model choose when to fold eligible history, including fresh `read` and `bash` output. Explicit settings take precedence.
+
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.1/billion-context-0.1.216-retention.1.tgz)
+
+
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a></p>
 
 <p align="center"><strong>Context-compression plugin</strong> — <em>billion-context is all you need.</em></p>

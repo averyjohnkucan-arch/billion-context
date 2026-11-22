@@ -37,7 +37,7 @@
 //
 // The bili config zeroes compress.preserveRecentTokens: after the big filler
 // message only a few hundred tokens follow in a one-shot run, so the kernel's
-// default token window (5000) would pin the filler inside the protected zone
+// configured token window would pin the filler inside the protected zone
 // and no scripted compress could ever fold it. Preflight already relaxes
 // exactly these knobs under overflow (src/preflight.ts), so zeroing them here
 // is established product behavior, not a test hack.
@@ -359,11 +359,11 @@ function wireProfile(ctx: Ctx): void {
 function writeBiliConfig(ctx: Ctx): void {
   const dir = path.join(ctx.xdg.config, "billion-context");
   fs.mkdirSync(dir, { recursive: true });
-  // preserveRecentTokens: 0 — see the file header for why a one-shot run
-  // cannot fold under the kernel's default protected-zone token window.
+  // The scripted fold targets the first of eight messages. Give this tool-wire
+  // fixture a three-message floor so its target can age out of protection.
   fs.writeFileSync(
     path.join(dir, "billion-context.json"),
-    JSON.stringify({ providers: {}, compress: { preserveRecentTokens: 0 } }, null, 2) + "\n",
+    JSON.stringify({ providers: {}, compress: { preserveRecentTokens: 0, preserveRecentMessages: 3 } }, null, 2) + "\n",
   );
 }
 
