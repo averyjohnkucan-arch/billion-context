@@ -4,7 +4,7 @@
 // commit it was built from. Display-only: --version banner, /acp panel host
 // line, web UI, /__bili/health and /__bili/overview. Never fails the build.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +15,7 @@ function git(args) {
 }
 
 function buildCommit() {
+    if (!existsSync(resolve(root, ".git"))) return "unknown"; // GitHub serves source installs as archives.
     try {
         const commit = git(["rev-parse", "--short", "HEAD"]);
         if (!/^[0-9a-f]{7,12}$/.test(commit)) return "unknown";

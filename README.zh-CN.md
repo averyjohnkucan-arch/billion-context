@@ -4,7 +4,9 @@
 
 本分支基于 [Billion Context](https://github.com/ranxianglei/billion-context) 和 [acp-kernel](https://github.com/ranxianglei/acp-kernel)。常规压缩时保护最近 16 条符合条件的消息，并向前保留完整消息，直到达到至少 32,768 个估算 token。标准提示词允许模型立即压缩新的 `read` 和 `bash` 输出。
 
-[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.1/billion-context-0.1.216-retention.1.tgz)
+在 DSH 插件安装器中选择 **Git repository**，输入 `https://github.com/averyjohnkucan-arch/billion-context`。首次安装会从源码构建插件。
+
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.3/billion-context-0.1.216-retention.3.tgz)
 
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a></p>

@@ -4,7 +4,9 @@
 
 このフォークは [Billion Context](https://github.com/ranxianglei/billion-context) と [acp-kernel](https://github.com/ranxianglei/acp-kernel) を使用します。通常の圧縮では対象となる直近 16 件を保護し、推定 32,768 トークンに達するまで古いメッセージを丸ごと残します。標準プロンプトを使い、直近の `read` と `bash` の出力もモデルの判断で圧縮できます。
 
-[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.1/billion-context-0.1.216-retention.1.tgz)
+DSH のプラグインインストーラーで **Git repository** を選び、`https://github.com/averyjohnkucan-arch/billion-context` を入力します。初回インストール時にソースからビルドします。
+
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.3/billion-context-0.1.216-retention.3.tgz)
 
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a></p>
