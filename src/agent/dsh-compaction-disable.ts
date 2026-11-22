@@ -280,6 +280,7 @@ export function installRuntimePresetCoverage(ctx: CompactionDisableHost): void {
 }
 
 export type CompactionDisableHost = {
+    inject?: (services: string[], cb: (scope: CompactionDisableHost) => void) => unknown;
     on?: (event: string, listener: (raw: unknown, next: () => unknown) => unknown, options?: { global?: boolean }) => void;
     reflect?: { provide?: (name: string, value: unknown) => void } | undefined;
     // #7190: dsh's preset registry (service 'agentPresets') — present only on
@@ -329,7 +330,8 @@ export function registerCompactionDisable(ctx: CompactionDisableHost): void {
     // order (this entry is inserted before profile plugins), so the wrap is in
     // place before a plugin's register() runs; the verdict is honored per call,
     // and the wrap is idempotent across re-apply.
-    installRuntimePresetCoverage(ctx);
+    if (ctx.inject) ctx.inject(["agentPresets"], installRuntimePresetCoverage);
+    else installRuntimePresetCoverage(ctx);
 }
 
 type CompactionOverlayGap = "no-config-hook" | "no-service-provide";

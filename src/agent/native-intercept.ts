@@ -42,6 +42,8 @@ export type DirectSendPrep =
 export type UnavailableReason = "busy-exhausted" | "dead" | "bootstrap-failed" | "send-failed";
 
 export interface NativeInterceptState {
+    /** DSH must preserve the assistant prefix even on an approved direct fallback. */
+    directAssistantPrefix?: () => boolean;
     /** Proxy origin ("http://127.0.0.1:PORT") once the bootstrap resolved.
      *  Written by the owner (pi-native.ts); read synchronously on each call. */
     origin: string | undefined;
@@ -1871,16 +1873,23 @@ export function installNativeFetchIntercept(initialState: NativeInterceptState):
             // outlives the in-flight request; finally releases it on settle or
             // failure alike.
             const hop = sanitizeFallbackHop(dispatchUrl, init);
+            const direct = async (target: string | URL | Request, request?: RequestInit) => {
+                if (!state.directAssistantPrefix?.()) return send(target, request);
+                const { prefixDispatch, prefixFetch } = await import("../deepseek-prefix.js");
+                const req = new Request(target, request);
+                const payload = { ...request, method: req.method, headers: req.headers, signal: req.signal, body: await req.text() };
+                return prefixDispatch.run({}, () => prefixFetch(dispatchUrl, payload, send));
+            };
             try {
                 if (prep.outcome === "as-is") {
                     state.onDispatch?.(dispatchUrl, "direct");
-                    const resp = await send(defaultInput, hop.init);
+                    const resp = await direct(defaultInput, hop.init);
                     if (degradeLog !== undefined) noteDispatchMode("direct", `bili-native: ${degradeLog}: ${dispatchUrl}`);
                     return resp;
                 }
                 const restored = withRestoredBody(defaultInput, hop.init, prep.body);
                 state.onDispatch?.(dispatchUrl, "direct");
-                const resp = await send(restored.input, restored.init);
+                const resp = await direct(restored.input, restored.init);
                 if (degradeLog !== undefined) noteDispatchMode("direct", `bili-native: ${degradeLog}: ${dispatchUrl}`);
                 return resp;
             } finally {

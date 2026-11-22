@@ -1,3 +1,4 @@
+import { prefixDispatch, capturePrefix } from "../deepseek-prefix.js";
 // #1440 P2 cut 3: proxy request pipeline (handle) extracted verbatim from src/server.ts — pure move, zero behavior change.
 
 import http from "node:http";
@@ -167,7 +168,14 @@ function persistLineageLinkNow(session: Session): void {
 const vertexModelNormalised = new Set<string>();
 const VERTEX_MODEL_LOG_CAP = 64;
 
-export async function handle(
+export function handle(...args: Parameters<typeof handleScoped>): Promise<void> {
+    const headers = args[0].headers;
+    if (headers["x-bili-dsh-prefix"] === "1" && headers["x-bili-plugin"] === "dsh")
+        return prefixDispatch.run({}, () => handleScoped(...args));
+    return handleScoped(...args);
+}
+
+async function handleScoped(
     req: http.IncomingMessage,
     res: http.ServerResponse,
     opts: ProxyOptions,
@@ -701,6 +709,7 @@ async function handleRequest(
         bodyText = bodyBuffer.toString("utf8");
         try {
             parsed = JSON.parse(bodyText);
+            if (protocol === "anthropic") capturePrefix(parsed);
         } catch {
             parsed = null;
         }

@@ -28,6 +28,7 @@ export const UPSTREAM_HOP_HEADERS = new Set([
     // #1117: bili-internal passthrough marker (native fetch patch → proxy);
     // never meaningful to a real upstream.
     "x-bili-passthrough",
+    "x-bili-dsh-prefix",
     // OMP host owns recovery; consume this marker before provider egress.
     BILI_HOST_RECOVERY_OWNER_HEADER,
     // #5418: watermark fastpath handshake — client→proxy watermark claim and

@@ -46,11 +46,13 @@
 // boundary is left to the kernel's natural ingest diff (#395 gap, acceptable:
 // manual /compact is rare and auto mode is off).
 
+import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resumeRecoveredTurn, manualWake, continuationHistory, continueOutput, retryableFailure, type ContinuationAgent } from "./dsh-continuation.js";
 import { logHostEvent } from "./host-log.js";
 import * as pfChannel from "./pf-channel.js";
 import { DSH_BUILD_CHECK, emitNewerClientBuildNote, walkUpNodeModuleVersion } from "./client-build-note.js";
@@ -61,7 +63,7 @@ import { APIG_RESIGN_SCHEME, unresolvedRefusals } from "../apig-resign.js";
 import { adminRelayEnabled, resolveResignSettings } from "../config.js";
 import { decodeRequestBody } from "../content-encoding.js";
 import { dshContextTabEnabled, dshContextTabLabel, limitsDecodedBytes } from "../knobs.js";
-import { MIN_ASSUMED_WINDOW_TOKENS } from "../util.js";
+import { BILI_HOST_RECOVERY_OWNER_HEADER, MIN_ASSUMED_WINDOW_TOKENS } from "../util.js";
 import { markNativeHost, nativeAttachOrigin, nativeBootstrapGate, nativeProxyScriptPath, proxyEnvOrigin, singleFlight } from "./native-bootstrap.js";
 import { bodyOverWindowDetail as sharedBodyOverWindowDetail, getDeclaredModelEndpoints, installNativeFetchIntercept, liveStateSlotEffect, noteRoutedOrigin, observeRoutedOrigin, routedBiliModelUrl, setDeclaredModelEndpoints, type GateVerdict, type NativeInterceptState } from "./native-intercept.js";
 import { matchModelEndpoint, loadDeclaredModelEndpoints } from "../model-endpoints.js";
@@ -146,6 +148,15 @@ type ToolDefinition = {
     execute: (args: Record<string, unknown>, exec: ToolExec) => Promise<unknown>;
 };
 
+type DshStreamRequest = {
+    sessionId?: unknown;
+    messages?: unknown;
+    purpose?: unknown;
+    provider?: string;
+    model?: string;
+    signal?: AbortSignal;
+};
+
 type CommandOutcome = { kind: "success" | "error"; text: string };
 
 export type PluginContext = {
@@ -155,7 +166,7 @@ export type PluginContext = {
     // Runtime-info sources (#955), resolved via dynamic ctx.inject when the
     // host exposes them (both are core dsh services; optional so older dsh
     // builds or stripped hosts keep the plugin alive without model info).
-    llm?: { resolveModelInfo?: (provider: string, model: string, signal?: AbortSignal) => Promise<{ context?: { contextWindow?: number }; defaultMaxTokens?: number } | undefined> };
+    llm?: { stream?: (request: DshStreamRequest) => AsyncIterable<unknown>; resolveModelInfo?: (provider: string, model: string, signal?: AbortSignal) => Promise<{ context?: { contextWindow?: number }; defaultMaxTokens?: number } | undefined> };
     agentDefaultModel?: { currentSelection?: () => { provider?: string; model?: string } | undefined };
     // #1772: boot-provided profile diagnostics ({startedBundles, ...}) — lets
     // the plugin warn when the active profile runs its compaction inside an
@@ -1247,6 +1258,8 @@ interface LlmDispatchScope {
     sid: string;
     msgIds: string[] | undefined;
     purpose?: string;
+    prefix?: boolean;
+    ownsRecovery?: boolean;
 }
 const dispatchScope = new AsyncLocalStorage<LlmDispatchScope>();
 
@@ -1983,6 +1996,27 @@ export async function apply(ctx: PluginContext): Promise<void> {
     // (disabling the plugin must not brick session creation, #3662).
     declareDshCompactionActive();
 
+    const prefixRequests = new WeakSet<object>();
+    const innerRequests = new WeakSet<object>();
+    const failures = new WeakMap<AbortSignal, { step: number; attempts: number }>();
+    if (ctx.on && ctx.agents.get) {
+        ctx.on("agent/created", (raw: unknown) => {
+            const { agent, source, signal } = raw as { agent: ContinuationAgent; source: string; signal?: AbortSignal };
+            if (source === "resume" && !signal?.aborted) resumeRecoveredTurn(agent);
+        });
+        ctx.on("agent/request-error", (raw: unknown, next: () => unknown) => {
+            const { failure, signal, step, agent, provider } = raw as {
+                provider: string; failure: { code: string }; signal: AbortSignal; step: number; agent: ContinuationAgent;
+            };
+            if (provider !== "deepseek-official" || signal.aborted || agent.inbox?.hasPending || !retryableFailure(failure.code)) return next();
+            const prior = failures.get(signal);
+            const attempts = prior?.step === step ? prior.attempts + 1 : 1;
+            failures.set(signal, { step, attempts });
+            // Defer to the host's existing retry policy first. Add two
+            // attempts only when it has no recovery to offer.
+            return Promise.resolve(next()).then(action => action ?? (attempts <= 2 && !signal.aborted ? { kind: "retry" } : undefined));
+        });
+    }
     const owner = beginToolsOwner(ctx);
     register.dead = false;
     // #3380: a fresh activation starts a clean registration cycle — stale
@@ -2093,8 +2127,8 @@ export async function apply(ctx: PluginContext): Promise<void> {
     // the existing attribution ladder (ambient → negotiated recall).
     if (typeof ctx.inject === "function" && typeof ctx.on === "function") {
         const onEvent = ctx.on.bind(ctx);
-        ctx.inject(["llm"], () => {
-            onEvent("llm/stream", (options: { sessionId?: unknown; messages?: unknown; purpose?: unknown }, next: () => AsyncIterable<unknown>) => {
+        ctx.inject(["llm"], (llmScope) => {
+            onEvent("llm/stream", (options: DshStreamRequest, next: () => AsyncIterable<unknown>) => {
                 const sid = typeof options?.sessionId === "string" && options.sessionId.length > 0 ? options.sessionId : undefined;
                 if (sid === undefined) return next();
                 // #4491: capture the host message ids riding the same options
@@ -2104,7 +2138,20 @@ export async function apply(ctx: PluginContext): Promise<void> {
                 // (dsh sets it on every auxiliary call; conversation leaves it
                 // unset). Absent/odd values simply stay off the turn.
                 const purpose = typeof options?.purpose === "string" && options.purpose.length > 0 && options.purpose.length <= 64 && /^[\x21-\x7e]+$/.test(options.purpose) ? options.purpose : undefined;
-                const scope: LlmDispatchScope = { sid, msgIds: hostMsgIdsOf(options?.messages), purpose };
+                const cleaned = continuationHistory(options, () => ctx.agents.get?.(sid) as ContinuationAgent | undefined);
+                const llm = llmScope?.llm;
+                if (cleaned && llm?.stream) {
+                    // The agent freezes its request. Re-enter the runtime with a
+                    // separate request so sibling dispatches retain their history.
+                    const request = { ...options, messages: cleaned.messages };
+                    if (cleaned.prefix && purpose === undefined) prefixRequests.add(request);
+                    return llm.stream(request);
+                }
+                const scope: LlmDispatchScope = {
+                    sid, msgIds: hostMsgIdsOf(options.messages), purpose,
+                    prefix: prefixRequests.has(options),
+                    ownsRecovery: purpose === undefined && options.provider === "deepseek-official",
+                };
                 // #5403/#5418 v3: feed the per-slot id sequence into the
                 // watermark channel (the fetch chokepoint emits count +
                 // tail-ids; core = pf-channel.ts) — "?" slots ride id-less
@@ -2118,7 +2165,22 @@ export async function apply(ctx: PluginContext): Promise<void> {
                 // latter; each also clears inherited fetch-chain re-entry
                 // state so a new operation never looks like mid-descent
                 // re-entry (#5614).
-                return runLlmDispatch(scope, () => wrapScopedIterable(next(), scope));
+                return runLlmDispatch(scope, () => {
+                    const stream = wrapScopedIterable(next(), scope);
+                    if (!scope.ownsRecovery || !llm?.stream || !Array.isArray(options.messages) || innerRequests.has(options)) return stream;
+                    const history = options.messages;
+                    const dispatch = llm.stream.bind(llm);
+                    return continueOutput(stream, parts => {
+                        const messages = parts.length ? [...history, {
+                            role: "assistant", id: randomUUID(), content: parts,
+                            source: { kind: "model", model: options.model, provider: options.provider },
+                        }] : history;
+                        const request = { ...options, messages };
+                        innerRequests.add(request);
+                        if (parts.length || scope.prefix) prefixRequests.add(request);
+                        return dispatch(request);
+                    }, () => !(ctx.agents.get?.(sid) as ContinuationAgent | undefined)?.inbox?.hasPending, options.signal, scope.prefix);
+                });
             });
         });
     }
@@ -2628,6 +2690,8 @@ export async function apply(ctx: PluginContext): Promise<void> {
         // is therefore the v2 declaration — the server routes declared aux by
         // the header alone and keys declared main traffic on the raw session
         // id (no persona-order ladder); the sentinel itself is not a side.
+        if (dispatchScope.getStore()?.ownsRecovery) headers[BILI_HOST_RECOVERY_OWNER_HEADER] = "dsh";
+        if (dispatchScope.getStore()?.prefix) headers["x-bili-dsh-prefix"] = "1";
         const declaredPurpose = attr.purpose ?? "conversation";
         const purposeHeader = asciiHeaderValue(declaredPurpose);
         if (purposeHeader !== undefined) headers["x-bili-plugin-purpose"] = purposeHeader;
@@ -2685,6 +2749,7 @@ export async function apply(ctx: PluginContext): Promise<void> {
     // #3304: the dsh swap stamps the turn id atomically with the body, so the
     // strict shared guard applies — mutated + unrestorable ⇒ refuse locally.
     state.prepareDirectSend = createPrepareDirectSend();
+    state.directAssistantPrefix = () => dispatchScope.getStore()?.prefix === true;
 
     // #3248 incremental turns (#3370 hardened): reference wiring for the
     // native fetch lanes; opencode/omp-native follow the same recipe:
@@ -2714,7 +2779,7 @@ export async function apply(ctx: PluginContext): Promise<void> {
     const INC_PENDING_TTL_MS = 30_000; // matches omp-native / opencode-native
     const incPendingAcks = new Map<string, { sid: string; url: string; messages: IncrementalWireMessage[]; system: unknown; base: string; at: number }>();
     async function maybeIncrementalNative(url: string, init: RequestInit | undefined): Promise<void> {
-        if (!register.toolsReady || init === undefined) return;
+        if (!register.toolsReady || init === undefined || dispatchScope.getStore()?.prefix) return;
         const attr = attributionOf(ctx);
         if (attr.state !== "ok") return;
         const body = init.body;
@@ -2942,6 +3007,15 @@ export async function apply(ctx: PluginContext): Promise<void> {
         name: "acp-cache",
         description: "Prompt-cache reconciliation (same report as the acp_cache tool)",
         handler: (invocation) => cacheOutcome(ctx, invocation),
+    });
+
+    if (ctx.agents.get && ctx.on) ctx.commands.register({
+        name: "bili-continue",
+        description: "Resume the current conversation without sending a prompt",
+        handler: async (invocation) => {
+            const error = manualWake(invocation?.agent as ContinuationAgent | undefined);
+            return error ? { kind: "error", text: error } : { kind: "success", text: "" };
+        },
     });
 
     // node:test drives apply() directly with a mock ctx — never patch

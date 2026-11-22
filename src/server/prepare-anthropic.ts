@@ -1,3 +1,4 @@
+import { prefixDispatch } from "../deepseek-prefix.js";
 import http from "node:http";
 import type { CompressionCore, Config, CoreMessage, NudgeDecision, PackSurface, Prompts } from "acp-kernel";
 import { renderNudgeText, viableRanges } from "acp-kernel";
@@ -71,6 +72,7 @@ export async function prepareAnthropic(
     resolvedModel?: string,
     decide?: DecideConfig,
 ): Promise<Prepared> {
+    const resumingOutput = prefixDispatch.getStore() !== undefined;
     const sessionId = session.id;
     const stream = parsed.stream === true;
     const inboundMessageCount = Array.isArray(parsed.messages) ? parsed.messages.length : 1;
@@ -437,7 +439,7 @@ export async function prepareAnthropic(
         // #3482 Step 2.5: the ONE nudge gate. This lane has no compaction
         // trigger and no intercept health window — those differences are
         // explicit inputs on the responses lane.
-        const willInjectNudge = !nudgeHeldAfterReject && nudgeOn({
+        const willInjectNudge = !resumingOutput && !nudgeHeldAfterReject && nudgeOn({
             injectNudge: opts.compress.injectNudge,
             hasNudgePlan: !!turn.nudge,
             compressSurfaceOn: laneDecisions.compressSurfaceOn,
@@ -483,7 +485,7 @@ export async function prepareAnthropic(
         // [#1271/#1343] plugin mode: acp_retrieve already acked via the tool API; snapshot
         // the queued full text onto THIS forward (stays in the queue until commit/drop, so an
         // upstream failure drops-and-logs it instead of vanishing it).
-        if (pluginMode && ccrEnabled(session)) {
+        if (!resumingOutput && pluginMode && ccrEnabled(session)) {
             reconcileReloadedRetrievals(session);
             pruneExpiredRetrievals(session);
             attachedRetrievals = snapshotPendingRetrievals(session);
@@ -518,7 +520,7 @@ export async function prepareAnthropic(
         // stay in session state/persistence untouched.
         const egressMessages = await applyImageRescalePass(processedMessages as BiliMessage[], { session, sessionId, log, maxDim: imageRescaleMaxDim(), toolArmed: imageRescaleToolArmed(session) });
         rebuiltMessages = coreToAnthropic(egressMessages, anthropicCacheMarks ?? clientCacheControls);
-        if (sysNotes.length > 0) {
+        if (!resumingOutput && sysNotes.length > 0) {
             rebuiltMessages = insertBeforeTrailingSystemRun(rebuiltMessages, sysNotes.map((text) => ({ role: "user" as const, content: text })));
         }
 
@@ -621,7 +623,7 @@ export async function prepareAnthropic(
         // upstream accepts this request; on failure they ride the next one.
         const retrNotes = snapshotRetrievalNotes(session);
         const retrNote = renderRetrievalNotes(retrNotes);
-        if (retrNote) {
+        if (!resumingOutput && retrNote) {
             rebuiltMessages = insertBeforeTrailingSystemRun(rebuiltMessages, [{ role: "user", content: retrNote }]);
             attachedRetrievalNoteIds = retrNotes.map((n) => n.id);
         }

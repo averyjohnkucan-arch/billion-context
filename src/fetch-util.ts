@@ -1,3 +1,4 @@
+import { prefixFetch } from "./deepseek-prefix.js";
 import { Agent } from "undici";
 import { currentFetchTransport } from "./fetch-transport.js";
 import { classifyUpstreamFailure, isFailFastUpstreamKind, UPSTREAM_FIRST_BYTE_TIMEOUT_CODE } from "./upstream-fail.js";
@@ -302,9 +303,7 @@ export async function fetchWithTimeout(
         // Dispatcher — but at runtime they're the same thing. Assert to the
         // concrete RequestInit type (no `as any`) to satisfy the call site.
         const transport = forceDirect ? undefined : currentFetchTransport();
-        const raw = transport
-            ? await transport(url, finalOpts)
-            : await fetch(url, finalOpts as RequestInit) as Response;
+        const raw = await prefixFetch(url, finalOpts as RequestInit, transport ?? fetch);
         // #5904: phase 1 ends HERE — undici resolves the fetch around the
         // FIRST BODY DATA (a headers-only-then-silent upstream stays pending,
         // as observed live: headers written at t=0, fetch resolved at the first

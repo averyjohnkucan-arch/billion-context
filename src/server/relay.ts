@@ -373,7 +373,8 @@ async function forwardCaptured(
     releaseRequestInput?: () => void,
 ): Promise<void> {
     const forwardStartedAt = Date.now();
-    const hostOwnsTruncationRecovery = req.headers[BILI_HOST_RECOVERY_OWNER_HEADER] === BILI_HOST_RECOVERY_OWNER_OMP;
+    const promptlessDsh = req.headers[BILI_HOST_RECOVERY_OWNER_HEADER] === "dsh" && req.headers["x-bili-plugin"] === "dsh";
+    const hostOwnsTruncationRecovery = promptlessDsh || req.headers[BILI_HOST_RECOVERY_OWNER_HEADER] === BILI_HOST_RECOVERY_OWNER_OMP;
     // #4861: persistence answers "did the upstream turn finish?", not "is the
 // client socket still open?" — a client that hangs up on the terminal frame
 // (pi's shape) must not lose the finished reply. Partial turns (no terminal)
@@ -2369,7 +2370,7 @@ const reply = prepared && !prepared.sidePassthrough ? createHandoffReply(prepare
                         res,
                         prepared.session,
                         (msg) => log("info", `[${prepared.session.id}] ${msg}`),
-                        makeContinuationRefetch({
+                        promptlessDsh ? undefined : makeContinuationRefetch({
                             protocol: "responses",
                             body,
                             model: throttleModel ?? prepared.google?.model,
@@ -2399,7 +2400,7 @@ const reply = prepared && !prepared.sidePassthrough ? createHandoffReply(prepare
                         prepared.protocol,
                         prepared.session,
                         (msg) => log("info", `[${prepared.session.id}] ${msg}`),
-                        makeContinuationRefetch({
+                        promptlessDsh ? undefined : makeContinuationRefetch({
                             protocol: prepared.protocol,
                             body,
                             model: throttleModel ?? prepared.google?.model,
@@ -2547,7 +2548,7 @@ const reply = prepared && !prepared.sidePassthrough ? createHandoffReply(prepare
                     res,
                     undefined,
                     tagLog,
-                    makeContinuationRefetch({
+                    promptlessDsh ? undefined : makeContinuationRefetch({
                         protocol: "responses",
                         body,
                         model: throttleModel ?? prepared.google?.model,
@@ -2600,7 +2601,7 @@ const reply = prepared && !prepared.sidePassthrough ? createHandoffReply(prepare
                     res,
                     undefined,
                     tagLog,
-                    makeContinuationRefetch({
+                    promptlessDsh ? undefined : makeContinuationRefetch({
                         protocol: "responses",
                         body,
                         model: throttleModel ?? p.google?.model,
@@ -2626,7 +2627,7 @@ const reply = prepared && !prepared.sidePassthrough ? createHandoffReply(prepare
                     p.protocol,
                     undefined,
                     tagLog,
-                    makeContinuationRefetch({
+                    promptlessDsh ? undefined : makeContinuationRefetch({
                         protocol: p.protocol,
                         body,
                         model: throttleModel ?? p.google?.model,

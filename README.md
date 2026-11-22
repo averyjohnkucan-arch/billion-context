@@ -4,7 +4,11 @@
 
 This fork of [Billion Context](https://github.com/ranxianglei/billion-context) uses [acp-kernel](https://github.com/ranxianglei/acp-kernel). Under normal compression it protects the newest 16 eligible messages and walks back through whole messages until they cover at least 32,768 estimated tokens. A message crossing the boundary stays whole. The standard prompt lets the model choose when to fold eligible history, including fresh `read` and `bash` output. Explicit settings take precedence.
 
-[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.1/billion-context-0.1.216-retention.1.tgz)
+With the official DeepSeek API in DSH, a response automatically continues across output limits and recoverable stream interruptions. The model receives its exact partial output as an assistant prefix. DSH displays one answer and sums usage across requests. Stop pauses the answer. Hold **Shift** and click **Send** with an empty composer to continue manually. The equivalent command is `/bili-continue`.
+
+Continuation uses DeepSeek’s documented Messages API with `safety_check.level=high` by default. Existing safety settings and tool declarations carry through. If a cutoff interrupts a tool call, DSH retries the original tool-enabled request before executing anything. Two retries without output pause automatic progress. When DSH reopens a session it marked interrupted, the fork resumes from the saved history if the outcomes of earlier tools are known.
+
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.216-retention.2/billion-context-0.1.216-retention.2.tgz)
 
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a></p>

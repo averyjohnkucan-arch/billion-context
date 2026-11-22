@@ -52,6 +52,7 @@
 // historical latest-session behaviour); while no session exists yet the tab
 // shows an honest hint instead of an empty frame.
 
+import { bindShiftSend, type ComposerElement } from "./dsh-shift-send.js";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Dict = Record<string, string>;
@@ -60,7 +61,18 @@ type SlotOptions =
     | { name: string; id: string; order: number; label: () => string; locale: string }
     | { name: string; key: string; locale: string };
 
+type ComposeState = {draft:string; attachmentIds:unknown[]; queue:unknown[]; phase:string};
+type SessionState = {running:boolean; removed:boolean; blank:boolean; pendingSubmissions:unknown[]; openState:string; subagent:unknown};
+type ComposerClient = {
+    sessions: { binding(id:string): {ctx:unknown;session:{getSnapshot():SessionState}} | undefined };
+    conversation: {
+        input:{for(ctx:unknown):{state:{getSnapshot():ComposeState};notify(level:string,text:string):void}};
+        blocks:{storeFor(id:string):{getSnapshot():unknown}};
+    };
+    remote:{commands:{execute(id:string,line:string,attachments:never[]):Promise<{ok:boolean;error?:{message:string};value?:{result:{kind:string;text?:string}}}>}};
+};
 type ClientContext = {
+    inject?: (names:string[], cb:(scope:ClientContext & ComposerClient)=>void)=>void;
     effect: (fn: () => void | (() => void), label?: string) => void;
     locale: {
         register: (ns: string, dict: { zh: Dict; en: Dict }) => void;
@@ -748,6 +760,33 @@ function probeOrigin(onOrigin: (origin: string) => void, onTheme?: (theme: "ligh
 }
 
 export function apply(ctx: ClientContext): void {
+    ctx.inject?.(["sessions","conversation","remote","remote.commands"], scope => {
+        scope.slots.inject("conversation.input.right", () => scope.slots.register({
+            name:"conversation.input.right", id:"bili-shift-send", order:100, label:()=>"Continue", locale:NS,
+        }, props => {
+            const anchor = useRef<ComposerElement | null>(null);
+            const sid = props.sessionId;
+            useEffect(() => {
+                if (typeof sid !== "string") return;
+                const card = anchor.current?.closest("[data-composer-card]");
+                const binding = scope.sessions.binding(sid);
+                if (!card || !binding) return;
+                const input = scope.conversation.input.for(binding.ctx);
+                return bindShiftSend(card, () => {
+                    const draft = input.state.getSnapshot(), session = binding.session.getSnapshot();
+                    return !session.running && !session.blank && !session.removed && session.openState === "open"
+                        && !session.subagent && session.pendingSubmissions.length === 0 && draft.phase === "plain"
+                        && !draft.draft.trim() && !draft.attachmentIds.length && !draft.queue.length
+                        && scope.conversation.blocks.storeFor(sid).getSnapshot() === undefined;
+                }, async () => {
+                    const result = await scope.remote.commands.execute(sid,"/bili-continue",[]);
+                    if (!result.ok || !result.value || result.value.result.kind === "error")
+                        throw new Error(result.error?.message ?? result.value?.result.text ?? "Could not continue the session.");
+                }, text => input.notify("error",text));
+            },[sid]);
+            return createElement("span",{ref:anchor,hidden:true});
+        }));
+    });
     const zhDict = zh;
     const enDict = en;
     ctx.effect(

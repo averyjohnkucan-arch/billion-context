@@ -63,6 +63,7 @@ billion-context/
 │   ├── thirdparty-scan.ts        # Co-resident third-party compression plugin scan (#920)
 │   ├── conflict-watch.ts         # Per-session compression-conflict ledger (#1206)
 │   ├── upstream-proxy.ts         # undici ProxyAgent routing (explicit-direct vs no-preference, SOCKS reject)
+│   ├── deepseek-prefix.ts        # Official DeepSeek prefix completion at provider egress
 │   ├── fetch-util.ts             # Capped body reads, timeout/replay helpers (knob-resolved)
 │   ├── request-body-budget.ts   # 接收、解压、发送字节预算与大请求名额
 │   ├── fetch-transport.ts        # AsyncLocalStorage fetch-transport override (withFetchTransport)
@@ -221,6 +222,8 @@ billion-context/
 │   │   ├── pi-native.ts          #   pi native bootstrap gate
 │   │   ├── omp.ts                #   omp plugin = createBiliPlugin("omp") re-export of pi factory
 │   │   ├── omp-native.ts         #   omp native bootstrap gate
+│   │   ├── dsh-continuation.ts   # DSH stream and session continuation
+│   │   ├── dsh-shift-send.ts     # Session-scoped Shift + Send gesture
 │   │   ├── dsh-native.ts         #   dsh native bootstrap gate (+ persona fingerprint, #1916)
 │   │   ├── dsh-acp.ts            #   dsh /acp command panel
 │   │   ├── dsh-native-client.ts  #   Poll host live-origin route until armed (#1809)
