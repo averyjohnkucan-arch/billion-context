@@ -30,6 +30,8 @@ git checkout v0.1.218-retention.1
 bash scripts/verify-fork-dsh.sh latest
 ```
 
+The [fork compatibility workflow](https://github.com/averyjohnkucan-arch/billion-context/actions/workflows/retention-dsh-compatibility.yml) runs the same latest-channel check weekly and on manual dispatch. It tests new Harness releases without changing the pinned restoration baseline.
+
 Use `0.2.2-rc.5` for the pinned baseline or `alpha` for an early compatibility check. These checks run a real headless DSH and a deterministic local model fixture. They cover tool registration, tool execution, a real history fold, retention defaults and continuation regression cases. The external-Docker attach test and the optional auto-review case have separate prerequisites. The command does not require an API key. The release notes record the additional browser and live Flash checks.
 
 For an upstream upgrade, merge the published Billion Context tag into a branch of this fork. Preserve the recent-context defaults in `src/config.ts`, the DSH stream wrapper in `src/agent/dsh-native.ts`, exact-prefix capture in `src/server/handle.ts`, and Git installation in `scripts/check-dist-ready.mjs`. Keep upstream request metadata when merging the stream wrapper. Test late registration of DSH agent presets and the host’s generic registry accessor. Bump the tested host version only after actual host tests pass. Build and pack from the new commit, install that archive in a clean web profile, then pin its release and SHA-256 in the instance restore repo. The preceding [RC4 restore release](https://github.com/averyjohnkucan-arch/billion-context/releases/tag/v0.1.216-retention.3) remains available for rollback.
