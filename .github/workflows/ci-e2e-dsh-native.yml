@@ -48,7 +48,7 @@ jobs:
           run=true
           if [ "$EVENT" = "pull_request" ]; then
             # only the ci:full label itself may trigger; other label events skip
-            if [ -n "$LABEL_EVENT" ] && [ "$LABEL_EVENT" != "ci:full" ]; then run=false
+            if [ -n "$LABEL_EVENT" ] && [ "$LABEL_EVENT" != "ci:full" ] && [ "$LABEL_EVENT" != "ci:force" ]; then run=false
             elif ! grep -qw ci:full <<<"$PR_LABELS"; then run=false; fi
           elif [ "$EVENT" = "schedule" ]; then
             LAST=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci-e2e-dsh-native.yml/runs?event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || echo "")
@@ -76,17 +76,14 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       # Pinned like pi-stable in ci-e2e-native.yml (#1246): dsh's profile/
       # bundle API surface must not drift under this suite. Bump deliberately
       # after re-running the suite locally on the new version.
       - name: Install dsh CLI
-        # 0.2.0-rc.2: the persona lane needs `--session-id` (session adoption
-        # across runs — the #2241 model-switch shape). The base lane below was
-        # verified against this version too.
-        run: npm i -g @deepseek-ai/dsh@0.2.0-rc.2
+        run: npm i -g @deepseek-ai/dsh@0.2.2-rc.5
 
       - name: Print dsh version
         run: dsh --version
