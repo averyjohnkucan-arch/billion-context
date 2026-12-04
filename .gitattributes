@@ -27,3 +27,8 @@ docs/**/*.md text eol=lf
 
 # Git installations of this fork use the compiled distribution.
 /dist/** linguist-generated=true text eol=lf
+
+# DSH downloads GitHub's source archive when the user pastes a Git URL.
+# The benchmark corpus and test fixtures remain in full Git clones.
+/benchmarks export-ignore
+/tests export-ignore

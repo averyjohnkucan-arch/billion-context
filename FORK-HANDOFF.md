@@ -5,7 +5,7 @@ The 0.1.218-retention.2 release integrates upstream Billion Context 0.1.218 and 
 ## Fresh install
 
 1. Install Node 24.9 or newer in the Node 24 series. Install the verified Harness with `npm install --global @deepseek-ai/dsh@0.2.2-rc.5`, then run `dsh web`.
-2. In **Plugins → Add plugin**, paste `https://github.com/averyjohnkucan-arch/billion-context#v0.1.218-retention.2`. Choose **Enable now**, then restart DSH. The repository carries the compiled runtime alongside its source. The bare repository URL also works and follows the default branch. The release also provides a prebuilt package and SHA-256 checksum.
+2. In **Plugins → Add plugin**, paste `https://github.com/averyjohnkucan-arch/billion-context`. Choose **Enable now**, then restart DSH. The repository carries the compiled runtime alongside its source. The bare URL follows the default branch. For a fixed version or a slower connection, use the smaller release archive below. Full Git clones include the benchmark corpus and tests.
 3. With DSH stopped, an alternative is to install the prebuilt package using the command below. On opening DSH, enable **billion-context** under **Installed plugins**. A CLI package install alone can leave the plugin disabled.
 4. Select a model in DSH. For promptless continuation, use the official DeepSeek provider and enter your own API key through DSH. The hosted Flash API has no local weights. Local inference engines and their weights belong to the provider plugins in the [private instance restore repository](https://github.com/averyjohnkucan-arch/dsh-restore).
 

@@ -23,3 +23,20 @@ jobs:
           cache: npm
       - name: Test the current npm latest Harness
         run: bash scripts/verify-fork-dsh.sh latest
+      - name: Install this revision through the Harness Git URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime="$RUNNER_TEMP/dsh-git-install"
+          npm install --prefix "$runtime" --no-audit --no-fund @deepseek-ai/dsh@latest pnpm@11.25.0
+          export PATH="$runtime/node_modules/.bin:$PATH"
+          export DSH_HOME="$RUNNER_TEMP/test-git-profile"
+          dsh plugin --profile web add "https://github.com/$GITHUB_REPOSITORY#$GITHUB_SHA"
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { join } from "node:path";
+            import { distEntryReady } from "./scripts/check-dist-ready.mjs";
+            const root = join(process.env.DSH_HOME, "profiles/web/node_modules/billion-context");
+            const version = file => JSON.parse(readFileSync(file, "utf8")).version;
+            if (!distEntryReady(root) || version(join(root, "package.json")) !== version("package.json")) process.exit(1);
+          '
