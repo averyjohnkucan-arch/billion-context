@@ -24,3 +24,6 @@ tests/fixtures/vertex-anthropic/* text eol=lf
 # default autocrlf=true rewrote whole files to CRLF on commit (a +18-line docs
 # PR landed as +1509/-1489). Pin LF so Windows-side edits stay line-accurate.
 docs/**/*.md text eol=lf
+
+# Git installations of this fork use the compiled distribution.
+/dist/** linguist-generated=true text eol=lf

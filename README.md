@@ -10,9 +10,9 @@ With the official DeepSeek API in DSH, a response automatically continues across
 
 Continuation uses DeepSeek’s documented Messages API with `safety_check.level=high` by default. Existing safety settings and tool declarations carry through. If a cutoff interrupts a tool call, DSH retries the original tool-enabled request before executing anything. Two retries without output pause automatic progress. When DSH reopens a session it marked interrupted, the fork resumes from the saved history if the outcomes of earlier tools are known.
 
-In the DSH plugin installer, choose **Git repository** and enter `https://github.com/averyjohnkucan-arch/billion-context`. The first install builds the plugin from source. The prebuilt download is also available below.
+In the DSH plugin installer, choose **Git repository** and enter `https://github.com/averyjohnkucan-arch/billion-context`. The repository includes the compiled plugin, so a fresh Harness profile can install it directly. You can also install the tagged release archive.
 
-[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.218-retention.1/billion-context-0.1.218-retention.1.tgz)
+[DSH installable package](https://github.com/averyjohnkucan-arch/billion-context/releases/download/v0.1.218-retention.2/billion-context-0.1.218-retention.2.tgz)
 
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.zh-CN.md">中文</a> | <a href="./README.ja.md">日本語</a> | <a href="./README.ko.md">한국어</a></p>

@@ -20,7 +20,7 @@ function buildCommit() {
         const commit = git(["rev-parse", "--short", "HEAD"]);
         if (!/^[0-9a-f]{7,12}$/.test(commit)) return "unknown";
         try {
-            const dirty = git(["status", "--porcelain"]);
+            const dirty = git(["status", "--porcelain", "--", ".", ":(exclude)dist"]);
             return dirty ? `${commit}-dirty` : commit;
         } catch {
             return commit; // status failed (shallow/perm edge): commit alone is still precise
